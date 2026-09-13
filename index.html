@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>STL 檢視 — 在瀏覽器看模型尺寸與用量</title>
+  <meta name="description" content="拖入 STL 檔，在本機檢視 3D 模型並自動計算尺寸、表面積、體積，估計 1.75mm 線材用量。沒有後端，檔案不離開瀏覽器。" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">STL 檢視</div>
+    <a class="gh-link" href="https://github.com/ilovecat1005/stl-inspector" target="_blank" rel="noopener">GitHub</a>
+  </header>
+
+  <main>
+    <div id="stage-wrap">
+      <div id="dropzone" role="button" tabindex="0" aria-label="選擇或拖放 STL 檔">
+        <input type="file" id="file-input" accept=".stl" hidden />
+        <b>拖放 .stl</b> 到這裡，或點擊選擇檔案
+        <div class="dz-sub">binary 與 ASCII 都支援・解析在你的瀏覽器完成，檔案不會上傳</div>
+      </div>
+      <div id="stage" hidden></div>
+      <div id="hud" hidden>
+        <div class="stat"><span>尺寸 (mm)</span><b id="m-size">–</b></div>
+        <div class="stat"><span>三角面</span><b id="m-tris">–</b></div>
+        <div class="stat"><span>表面積</span><b id="m-area">–</b></div>
+        <div class="stat"><span>體積</span><b id="m-vol">–</b></div>
+        <div class="stat"><span>線材長度（1.75mm）</span><b id="m-fil">–</b></div>
+        <div class="stat"><span>估計重量（PLA）</span><b id="m-gram">–</b></div>
+        <div class="hud-actions">
+          <label><input type="checkbox" id="wire-toggle" /> 線框</label>
+          <button id="reset-btn" class="ghost">重設視角</button>
+        </div>
+      </div>
+    </div>
+    <p id="error" class="error" hidden></p>
+    <p class="privacy">量測說明：體積由三角形網格有號體積加總，破洞（非封閉）模型的體積與重量估計僅供參考；線材估計假設 100% 填充、1.75mm PLA。</p>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
