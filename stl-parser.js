@@ -2,17 +2,37 @@
 // 支援 binary 與 ASCII STL，回傳三角形頂點陣列與幾何統計。
 
 export function isBinarySTL(buffer) {
-  const view = new DataView(buffer);
   if (buffer.byteLength < 84) return false;
+  const view = new DataView(buffer);
   const count = view.getUint32(80, true);
-  return 84 + count * 50 === buffer.byteLength;
+  // 長度大於等於計算值就視為二進位，尾端多餘 bytes 忽略。
+  // 不能只用開頭 solid 判斷：有些二進位檔標頭也以 solid 開頭。
+  return count > 0 && 84 + count * 50 <= buffer.byteLength;
 }
 
 // 回傳 Float32Array：每個三角形 9 個數字（3 頂點 × xyz）。
 export function parseSTL(buffer) {
+  if (!buffer || buffer.byteLength === 0) {
+    throw new Error("檔案是空的，請確認這是有效的 STL 檔。");
+  }
   if (isBinarySTL(buffer)) return parseBinary(buffer);
-  const text = new TextDecoder().decode(buffer);
-  return parseASCII(text);
+  if (buffer.byteLength >= 84) {
+    const view = new DataView(buffer);
+    const count = view.getUint32(80, true);
+    if (count > 0 && 84 + count * 50 > buffer.byteLength) {
+      const ascii = tryParseASCII(buffer);
+      if (ascii) return ascii;
+      throw new Error(`檔案不完整：標頭說有 ${count} 個三角形，但檔案長度不夠。`);
+    }
+    if (count === 0) {
+      const ascii = tryParseASCII(buffer);
+      if (ascii) return ascii;
+      throw new Error("這個 STL 檔裡沒有任何三角形。");
+    }
+  }
+  const ascii = tryParseASCII(buffer);
+  if (ascii) return ascii;
+  throw new Error("解析不到任何三角形，請確認這是有效的 STL 檔。");
 }
 
 function parseBinary(buffer) {
@@ -22,18 +42,29 @@ function parseBinary(buffer) {
   for (let i = 0; i < count; i++) {
     const base = 84 + i * 50 + 12; // 跳過 80 byte 標頭與 12 byte 法向量
     for (let v = 0; v < 9; v++) {
-      positions[i * 9 + v] = view.getFloat32(base + v * 4, true);
+      const value = view.getFloat32(base + v * 4, true);
+      if (!Number.isFinite(value)) {
+        throw new Error(`第 ${i + 1} 個三角形有無效座標（NaN 或無限大），檔案可能已損壞。`);
+      }
+      positions[i * 9 + v] = value;
     }
   }
   return positions;
 }
 
-function parseASCII(text) {
+function tryParseASCII(buffer) {
+  const text = new TextDecoder().decode(buffer);
+  if (!/facet|vertex/.test(text)) return null;
   const vertices = [];
   const re = /vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/g;
   for (const m of text.matchAll(re)) {
-    vertices.push(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]));
+    const x = parseFloat(m[1]), y = parseFloat(m[2]), z = parseFloat(m[3]);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      throw new Error("ASCII STL 裡有無效座標（NaN 或無限大），檔案可能已損壞。");
+    }
+    vertices.push(x, y, z);
   }
+  if (vertices.length === 0 || vertices.length % 9 !== 0) return null;
   return new Float32Array(vertices);
 }
 
