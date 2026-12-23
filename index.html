@@ -3,39 +3,103 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>STL 檢視 — 在瀏覽器看模型尺寸與用量</title>
-  <meta name="description" content="拖入 STL 檔，在本機檢視 3D 模型並自動計算尺寸、表面積、體積，估計 1.75mm 線材用量。沒有後端，檔案不離開瀏覽器。" />
+  <title>3D 列印健檢 — STL 列印前檢查</title>
+  <meta name="description" content="拖入 STL 檔，在本機檢查破洞、懸空、薄壁與擺放方向，並估計材料用量。沒有後端，檔案不離開瀏覽器。" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="top">
-    <div class="brand">STL 檢視</div>
-    <a class="gh-link" href="https://github.com/ilovecat1005/stl-inspector" target="_blank" rel="noopener">GitHub</a>
+    <div>
+      <div class="brand">3D 列印健檢</div>
+      <div class="sub">列印前找出破洞、懸空、太薄，並建議擺放方向。檔案只在你的瀏覽器運算，不上傳。</div>
+    </div>
+    <div class="top-actions">
+      <button id="theme-toggle" type="button">深色</button>
+      <a class="gh-link" href="https://github.com/ilovecat1005/stl-inspector" target="_blank" rel="noopener">GitHub</a>
+    </div>
   </header>
 
   <main>
-    <div id="stage-wrap">
+    <section class="stage-col">
       <div id="dropzone" role="button" tabindex="0" aria-label="選擇或拖放 STL 檔">
         <input type="file" id="file-input" accept=".stl" hidden />
         <b>拖放 .stl</b> 到這裡，或點擊選擇檔案
-        <div class="dz-sub">binary 與 ASCII 都支援・解析在你的瀏覽器完成，檔案不會上傳</div>
+        <div class="dz-sub">binary 與 ASCII 都支援。隨時拖入新檔會直接換掉目前模型。</div>
       </div>
-      <div id="stage" hidden></div>
-      <div id="hud" hidden>
-        <div class="stat"><span>尺寸 (mm)</span><b id="m-size">–</b></div>
-        <div class="stat"><span>三角面</span><b id="m-tris">–</b></div>
-        <div class="stat"><span>表面積</span><b id="m-area">–</b></div>
-        <div class="stat"><span>體積</span><b id="m-vol">–</b></div>
-        <div class="stat"><span>線材長度（1.75mm）</span><b id="m-fil">–</b></div>
-        <div class="stat"><span>估計重量（PLA）</span><b id="m-gram">–</b></div>
-        <div class="hud-actions">
-          <label><input type="checkbox" id="wire-toggle" /> 線框</label>
-          <button id="reset-btn" class="ghost">重設視角</button>
-        </div>
+      <div class="sample-row" id="samples" aria-label="範例模型"></div>
+      <div id="stage" aria-label="3D 模型檢視"></div>
+      <div class="stage-actions">
+        <label><input type="checkbox" id="wire-toggle" /> 線框</label>
+        <button id="reset-btn" type="button">重設視角</button>
+        <button id="save-png" type="button">存 PNG 報告</button>
+        <button id="download-stl" type="button">下載目前方向 STL</button>
       </div>
-    </div>
-    <p id="error" class="error" hidden></p>
-    <p class="privacy">量測說明：體積由三角形網格有號體積加總，破洞（非封閉）模型的體積與重量估計僅供參考；線材估計假設 100% 填充、1.75mm PLA。</p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p class="note">這是列印前健檢，不能保證列印成功。體積與薄壁量測在模型有破洞時可能不準，報告會註明。材料估算不含支撐材。</p>
+    </section>
+
+    <aside class="panel">
+      <div class="file-name" id="file-name">尚未載入</div>
+      <div class="metrics" id="metrics"></div>
+
+      <h2>檢查清單</h2>
+      <div id="checklist" aria-live="polite"></div>
+
+      <h2>擺放方向建議</h2>
+      <div id="orientations"></div>
+
+      <h2>檢查設定</h2>
+      <div class="controls">
+        <label>檔案單位
+          <select id="unit">
+            <option value="1" selected>公釐 mm</option>
+            <option value="10">公分 cm</option>
+            <option value="25.4">英吋 inch</option>
+          </select>
+        </label>
+        <label>列印機範圍 mm（X×Y×Z）
+          <span class="triple">
+            <input id="printer-x" type="number" value="256" min="1" />
+            <input id="printer-y" type="number" value="256" min="1" />
+            <input id="printer-z" type="number" value="256" min="1" />
+          </span>
+        </label>
+        <label>懸空角度門檻（度）
+          <input id="overhang-angle" type="number" value="45" min="5" max="85" />
+        </label>
+        <label>薄壁門檻（mm）
+          <input id="thin-threshold" type="number" value="0.8" min="0.1" step="0.1" />
+        </label>
+        <label>顯示零件
+          <select id="component"><option value="-1">全部</option></select>
+        </label>
+      </div>
+
+      <h2>材料估算</h2>
+      <div class="controls">
+        <label>材料
+          <select id="material">
+            <option value="PLA" selected>PLA</option>
+            <option value="PETG">PETG</option>
+            <option value="ABS">ABS</option>
+            <option value="TPU">TPU</option>
+          </select>
+        </label>
+        <label>密度（g/cm³）
+          <input id="density" type="number" value="1.24" min="0.1" step="0.01" />
+        </label>
+        <label>填充率（%）
+          <input id="infill" type="number" value="15" min="0" max="100" />
+        </label>
+        <label>外牆厚度（mm）
+          <input id="wall" type="number" value="1.2" min="0" step="0.1" />
+        </label>
+        <label>線材直徑（mm）
+          <input id="filament" type="number" value="1.75" min="0.5" step="0.05" />
+        </label>
+      </div>
+      <div class="metrics" id="material-result"></div>
+    </aside>
   </main>
 
   <script type="module" src="app.js"></script>
